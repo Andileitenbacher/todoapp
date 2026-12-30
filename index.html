@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#155eef">
+  <meta name="description" content="Eine einfache installierbare PWA mit Aufgaben und Notizen.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <title>Meine erste PWA</title>
+  <style>
+    :root { color-scheme: light; --blue:#155eef; --ink:#172033; --muted:#667085; --line:#e4e7ec; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:#f5f7fb; color:var(--ink); }
+    header { background:var(--blue); color:white; padding:28px 20px 34px; }
+    header .wrap, main { max-width:760px; margin:0 auto; }
+    h1 { margin:0 0 6px; font-size:clamp(1.7rem,5vw,2.3rem); }
+    header p { margin:0; opacity:.9; }
+    main { padding:20px; }
+    .card { background:white; border:1px solid var(--line); border-radius:16px; padding:18px; margin:0 0 16px; box-shadow:0 3px 12px #1018280a; }
+    h2 { font-size:1.15rem; margin:0 0 14px; }
+    .entry { display:flex; gap:8px; }
+    input, textarea { width:100%; border:1px solid #cfd4dc; border-radius:10px; padding:12px; font:inherit; background:white; color:var(--ink); }
+    textarea { min-height:110px; resize:vertical; }
+    button { border:0; border-radius:10px; background:var(--blue); color:white; padding:11px 15px; font:inherit; font-weight:600; cursor:pointer; }
+    button.secondary { background:#eef4ff; color:#1849a9; }
+    ul { list-style:none; padding:0; margin:14px 0 0; }
+    li { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+    li span { flex:1; overflow-wrap:anywhere; }
+    li.done span { color:var(--muted); text-decoration:line-through; }
+    .delete { background:#fff1f0; color:#b42318; padding:7px 10px; }
+    .hint, footer { color:var(--muted); font-size:.9rem; }
+    footer { text-align:center; padding:10px 20px 30px; }
+    #installBtn { display:none; margin-top:14px; background:white; color:#1849a9; }
+    @media (max-width:480px) { .entry { flex-direction:column; } .entry button { width:100%; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Meine erste PWA</h1>
+      <p>Eine kleine Aufgabenliste und ein persönlicher Notizblock.</p>
+      <button id="installBtn">App installieren</button>
+    </div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Meine Aufgaben</h2>
+      <div class="entry">
+        <input id="taskInput" type="text" placeholder="Neue Aufgabe eingeben…" maxlength="120">
+        <button id="addTask">Hinzufügen</button>
+      </div>
+      <ul id="tasks" aria-live="polite"></ul>
+      <p class="hint">Aufgaben werden auf diesem Gerät gespeichert.</p>
+    </section>
+    <section class="card">
+      <h2>Meine Notizen</h2>
+      <textarea id="notes" placeholder="Hier kannst du etwas notieren…"></textarea>
+      <p class="hint">Notizen werden automatisch lokal gespeichert.</p>
+    </section>
+  </main>
+  <footer>Version 1.0 · Funktioniert nach dem ersten Laden auch offline.</footer>
+  <script>
+    const taskInput = document.querySelector('#taskInput');
+    const tasksEl = document.querySelector('#tasks');
+    let tasks = JSON.parse(localStorage.getItem('pwa-tasks') || '[]');
+
+    function saveTasks() {
+      localStorage.setItem('pwa-tasks', JSON.stringify(tasks));
+      renderTasks();
+    }
+    function renderTasks() {
+      tasksEl.replaceChildren();
+      tasks.forEach((task, index) => {
+        const li = document.createElement('li');
+        if (task.done) li.classList.add('done');
+        const check = document.createElement('input');
+        check.type = 'checkbox'; check.checked = task.done;
+        check.setAttribute('aria-label', 'Aufgabe erledigt');
+        check.addEventListener('change', () => { tasks[index].done = check.checked; saveTasks(); });
+        const span = document.createElement('span'); span.textContent = task.text;
+        const del = document.createElement('button'); del.className = 'delete'; del.textContent = 'Löschen';
+        del.addEventListener('click', () => { tasks.splice(index, 1); saveTasks(); });
+        li.append(check, span, del); tasksEl.append(li);
+      });
+    }
+    function addTask() {
+      const text = taskInput.value.trim();
+      if (!text) return;
+      tasks.push({text, done:false}); taskInput.value = ''; saveTasks(); taskInput.focus();
+    }
+    document.querySelector('#addTask').addEventListener('click', addTask);
+    taskInput.addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+    const notes = document.querySelector('#notes');
+    notes.value = localStorage.getItem('pwa-notes') || '';
+    notes.addEventListener('input', () => localStorage.setItem('pwa-notes', notes.value));
+    renderTasks();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.error));
+    }
+
+    let installPrompt;
+    const installBtn = document.querySelector('#installBtn');
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault(); installPrompt = event; installBtn.style.display = 'inline-block';
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null; installBtn.style.display = 'none';
+    });
+  </script>
+</body>
+</html>
